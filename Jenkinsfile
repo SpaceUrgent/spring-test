@@ -111,14 +111,55 @@ spec:
         stage('Deploy') {
             steps {
                 container('kubectl') {
-                    sh '''
-                        sed "s|IMAGE_PLACEHOLDER|${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}|g" \
-                          k8s/deployment.yaml | kubectl apply -f -
+                    script {
+                        sh """
+                            set -eu
 
-                        kubectl rollout status deployment/spring-demo \
-                          -n jenkins \
-                          --timeout=180s
-                    '''
+                            echo "Deploying version: ${IMAGE_TAG}"
+
+                            sed 's|IMAGE_PLACEHOLDER|${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}|g' \
+                                k8s/deployment.yaml | kubectl apply -f -
+                        """
+
+                        def rolloutSuccessful = true
+
+                        try {
+                            timeout(time: 180, unit: 'SECONDS') {
+                                sh """
+                                    kubectl rollout status \
+                                        deployment/spring-demo \
+                                        -n jenkins \
+                                        --timeout=170s
+                                """
+                            }
+                        } catch (Exception e) {
+                            rolloutSuccessful = false
+
+                            echo "Deployment health check failed!"
+                            echo "Starting automatic rollback..."
+
+                            sh """
+                                kubectl rollout undo \
+                                    deployment/spring-demo \
+                                    -n jenkins
+                            """
+
+                            timeout(time: 180, unit: 'SECONDS') {
+                                sh """
+                                    kubectl rollout status \
+                                        deployment/spring-demo \
+                                        -n jenkins \
+                                        --timeout=170s
+                                """
+                            }
+
+                            error("Deployment failed. Previous version restored.")
+                        }
+
+                        if (rolloutSuccessful) {
+                            echo "Deployment successful!"
+                        }
+                    }
                 }
             }
         }
