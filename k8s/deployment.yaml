@@ -29,7 +29,9 @@ spec:
           image: IMAGE_PLACEHOLDER
           imagePullPolicy: Always
           ports:
-            - containerPort: 9090
+            - name: http
+              containerPort: 9090
+              protocol: TCP
 
           envFrom:
             - configMapRef:
@@ -67,6 +69,7 @@ metadata:
   name: spring-demo-config
   namespace: jenkins
 data:
+  SERVER_PORT: "9090"
   SECRET_WORD: "my-word-k8s"
 ---
 apiVersion: v1
