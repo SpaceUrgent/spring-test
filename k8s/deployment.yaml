@@ -31,6 +31,10 @@ spec:
           ports:
             - containerPort: 9090
 
+          envFrom:
+            - configMapRef:
+                name: spring-demo-config
+
           # Allows the application time to start.
           startupProbe:
             httpGet:
@@ -56,6 +60,14 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 3
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spring-demo-config
+  namespace: jenkins
+data:
+  SECRET_WORD: "my-word-k8s"
 ---
 apiVersion: v1
 kind: Service

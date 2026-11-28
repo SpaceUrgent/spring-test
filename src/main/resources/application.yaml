@@ -1,7 +1,8 @@
-server.port: 9090
+server.port: 9091
 
 spring:
   application:
     name: healt-demo
 
+app.secret: ${SECRET_WORD}
 
