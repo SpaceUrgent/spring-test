@@ -70,7 +70,6 @@ metadata:
   namespace: jenkins
 data:
   SERVER_PORT: "9090"
-#  SECRET_WORD: "my-word-k8s"
 ---
 apiVersion: v1
 kind: Service
