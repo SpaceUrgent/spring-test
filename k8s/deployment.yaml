@@ -77,11 +77,11 @@ metadata:
   name: spring-demo
   namespace: jenkins
 spec:
-  type: LoadBalancer
+  type: NodePort
   selector:
     app: spring-demo
   ports:
     - name: http
       port: 9090
       targetPort: 9090
-      protocol: TCP
+      nodePort: 30090
