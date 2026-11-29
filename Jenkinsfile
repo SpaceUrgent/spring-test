@@ -108,56 +108,167 @@ spec:
             }
         }
 
-        stage('Deploy') {
+
+
+        stage('Blue-Green Deploy') {
             steps {
                 container('kubectl') {
                     script {
-                        sh """
-                            set -eu
+                        def namespace = 'jenkins'
 
-                            echo "Deploying version: ${IMAGE_TAG}"
+                        // Build the image reference at runtime.
+                        env.IMAGE = "${env.REGISTRY}/${env.IMAGE_NAME}:${env.IMAGE_TAG}"
 
-                            sed 's|IMAGE_PLACEHOLDER|${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}|g' \
-                                k8s/deployment.yaml | kubectl apply -f -
-                        """
+                        echo "Deploying image: ${env.IMAGE}"
 
-                        def rolloutSuccessful = true
+                        // Find currently active environment.
+                        def activeSlot = sh(
+                            script: """
+                                kubectl get service spring-demo \
+                                  -n ${namespace} \
+                                  -o jsonpath='{.spec.selector.slot}' \
+                                  2>/dev/null || true
+                            """,
+                            returnStdout: true
+                        ).trim()
 
-                        try {
-                            timeout(time: 180, unit: 'SECONDS') {
-                                sh """
-                                    kubectl rollout status \
-                                        deployment/spring-demo \
-                                        -n jenkins \
-                                        --timeout=170s
-                                """
-                            }
-                        } catch (Exception e) {
-                            rolloutSuccessful = false
-
-                            echo "Deployment health check failed!"
-                            echo "Starting automatic rollback..."
+                        // First deployment: initialize blue.
+                        if (!activeSlot) {
+                            echo 'No production Service found. Initializing blue environment.'
 
                             sh """
-                                kubectl rollout undo \
-                                    deployment/spring-demo \
-                                    -n jenkins
+                                sed 's|IMAGE_PLACEHOLDER|${env.IMAGE}|g' \
+                                  k8s/blue-deployment.yaml \
+                                  | kubectl apply -n ${namespace} -f -
                             """
 
-                            timeout(time: 180, unit: 'SECONDS') {
-                                sh """
-                                    kubectl rollout status \
-                                        deployment/spring-demo \
-                                        -n jenkins \
-                                        --timeout=170s
-                                """
+                            sh """
+                                kubectl rollout status \
+                                  deployment/spring-demo-blue \
+                                  -n ${namespace} \
+                                  --timeout=180s
+                            """
+
+                            // Create production and preview Services.
+                            sh """
+                                kubectl apply -n ${namespace} \
+                                  -f k8s/stable-service.yaml
+
+                                kubectl apply -n ${namespace} \
+                                  -f k8s/preview-service.yaml
+                            """
+
+                            // Verify initial production deployment.
+                            sh """
+                                kubectl run initial-test-${BUILD_NUMBER} \
+                                  -n ${namespace} \
+                                  --image=curlimages/curl:8.12.1 \
+                                  --restart=Never \
+                                  --rm -i \
+                                  --command -- \
+                                  curl --fail --retry 5 --retry-delay 2 \
+                                  --retry-connrefused \
+                                  http://spring-demo:9090/actuator/health/readiness
+                            """
+
+                            echo 'Initial blue environment successfully initialized.'
+
+                        } else {
+
+                            if (!(activeSlot in ['blue', 'green'])) {
+                                error("Unknown active slot: ${activeSlot}")
                             }
 
-                            error("Deployment failed. Previous version restored.")
-                        }
+                            def targetSlot =
+                                activeSlot == 'blue' ? 'green' : 'blue'
 
-                        if (rolloutSuccessful) {
-                            echo "Deployment successful!"
+                            def deploymentName = "spring-demo-${targetSlot}"
+
+                            echo "Active slot: ${activeSlot}"
+                            echo "Target slot: ${targetSlot}"
+
+                            // 1. Deploy to inactive environment.
+                            sh """
+                                sed 's|IMAGE_PLACEHOLDER|${env.IMAGE}|g' \
+                                  k8s/${targetSlot}-deployment.yaml \
+                                  | kubectl apply -n ${namespace} -f -
+                            """
+
+                            // 2. Wait for candidate to become healthy.
+                            sh """
+                                kubectl rollout status \
+                                  deployment/${deploymentName} \
+                                  -n ${namespace} \
+                                  --timeout=180s
+                            """
+
+                            // 3. Point preview Service to candidate.
+                            sh """
+                                kubectl patch service spring-demo-preview \
+                                  -n ${namespace} \
+                                  --type=merge \
+                                  -p '{"spec":{"selector":{
+                                    "app":"spring-demo",
+                                    "slot":"${targetSlot}"
+                                  }}}'
+                            """
+
+                            // 4. Test candidate.
+                            sh """
+                                kubectl run smoke-test-${BUILD_NUMBER} \
+                                  -n ${namespace} \
+                                  --image=curlimages/curl:8.12.1 \
+                                  --restart=Never \
+                                  --rm -i \
+                                  --command -- \
+                                  curl --fail --retry 5 --retry-delay 2 \
+                                  --retry-connrefused \
+                                  http://spring-demo-preview:9090/actuator/health/readiness
+                            """
+
+                            // 5. Switch production traffic.
+                            try {
+                                sh """
+                                    kubectl patch service spring-demo \
+                                      -n ${namespace} \
+                                      --type=merge \
+                                      -p '{"spec":{"selector":{
+                                        "app":"spring-demo",
+                                        "slot":"${targetSlot}"
+                                      }}}'
+                                """
+
+                                // 6. Verify production.
+                                sh """
+                                    kubectl run production-test-${BUILD_NUMBER} \
+                                      -n ${namespace} \
+                                      --image=curlimages/curl:8.12.1 \
+                                      --restart=Never \
+                                      --rm -i \
+                                      --command -- \
+                                      curl --fail --retry 5 --retry-delay 2 \
+                                      --retry-connrefused \
+                                      http://spring-demo:9090/actuator/health/readiness
+                                """
+
+                                echo "Deployment successful. Active slot: ${targetSlot}"
+
+                            } catch (Exception e) {
+                                echo 'Production verification failed!'
+                                echo "Restoring traffic to ${activeSlot}"
+
+                                sh """
+                                    kubectl patch service spring-demo \
+                                      -n ${namespace} \
+                                      --type=merge \
+                                      -p '{"spec":{"selector":{
+                                        "app":"spring-demo",
+                                        "slot":"${activeSlot}"
+                                      }}}'
+                                """
+
+                                throw e
+                            }
                         }
                     }
                 }
