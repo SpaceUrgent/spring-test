@@ -138,7 +138,7 @@ spec:
 
                             sh """
                                 sed 's|IMAGE_PLACEHOLDER|${env.IMAGE}|g' \
-                                  k8s/blue-deployment.yaml \
+                                  k8s/blue-green/blue-deployment.yaml \
                                   | kubectl apply -n ${namespace} -f -
                             """
 
@@ -152,10 +152,10 @@ spec:
                             // Create production and preview Services.
                             sh """
                                 kubectl apply -n ${namespace} \
-                                  -f k8s/stable-service.yaml
+                                  -f k8s/blue-green/stable-service.yaml
 
                                 kubectl apply -n ${namespace} \
-                                  -f k8s/preview-service.yaml
+                                  -f k8s/blue-green/preview-service.yaml
                             """
 
                             // Verify initial production deployment.
@@ -190,7 +190,7 @@ spec:
                             // 1. Deploy to inactive environment.
                             sh """
                                 sed 's|IMAGE_PLACEHOLDER|${env.IMAGE}|g' \
-                                  k8s/${targetSlot}-deployment.yaml \
+                                  k8sk8s/blue-green/${targetSlot}-deployment.yaml \
                                   | kubectl apply -n ${namespace} -f -
                             """
 
