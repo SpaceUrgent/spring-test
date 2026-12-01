@@ -1,0 +1,10 @@
+name: "spring-demo"
+
+config:
+  enabled: true
+  data:
+    SERVER_PORT: "9090"
+
+envFrom:
+  - configMapRef:
+      name: spring-demo

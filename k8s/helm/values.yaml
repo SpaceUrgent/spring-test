@@ -1,0 +1,16 @@
+namespaceName: "jenkins"
+replicaCount: 1
+revisionHistoryLimit: 5
+minReadySeconds: 10
+maxSurge: 1
+maxUnavailable: 0
+containerPort: 9090
+defaultServicePort: 9090
+
+image:
+  repository: ""
+  tag: ""
+envFrom: []
+config:
+  enabled: false
+  data: {}
