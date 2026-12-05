@@ -8,4 +8,4 @@ metadata:
 immutable: true
 data:
   SERVER_PORT: "9090"
-  SECRET_WORD: word-1
+  SECRET_WORD: word-2
