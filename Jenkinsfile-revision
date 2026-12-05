@@ -170,6 +170,12 @@ spec:
                                 """
                             }
 
+                            sh """
+                                set -eu
+
+                                kubectl delete configmaps ${CONFIGMAP_NAME} -n jenkins
+                            """
+
                             error("Deployment failed. Previous version restored.")
                         }
 
