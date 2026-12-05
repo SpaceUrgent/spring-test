@@ -2,5 +2,5 @@ spring:
   application:
     name: healt-demo
 
-app.secret: ${SECRET_WORD}
+#app.secret: ${SECRET_WORD}
 
