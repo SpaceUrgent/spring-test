@@ -175,6 +175,18 @@ spec:
 
                         if (rolloutSuccessful) {
                             echo "Deployment successful!"
+
+                            sh """
+                                set -eu
+
+                                kubectl get configmaps -n jenkins -o name |
+                                    grep spring-demo-config |
+                                    grep -vE '${CONFIGMAP_NAME}' |
+                                    xargs -r kubectl delete -n jenkins
+
+                            """
+                            echo "Old configmaps removed"
+
                         }
                     }
                 }
