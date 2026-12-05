@@ -2,5 +2,5 @@ spring:
   application:
     name: healt-demo
 
-app.secret: blue-green-secret-3
+app.secret: ${SECRET_WORD}
 
